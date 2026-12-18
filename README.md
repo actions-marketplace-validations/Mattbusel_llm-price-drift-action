@@ -1,18 +1,55 @@
 # LLM price drift check
 
-Fails CI when LLM API prices hard-coded in your repo drift from the official Anthropic, OpenAI, Gemini and DeepSeek pages.
+Find stale model prices in source code or turn usage rows into a per-customer cost report.
 
-This repository is the GitHub Marketplace listing for [Mattbusel/llm-prices](https://github.com/Mattbusel/llm-prices). It forwards every input and output to that action unchanged.
+Omit `mode` to keep the original behavior. Set `mode: chargeback` for the new workflow below.
 
-## Usage
+## LLM cost allocation by customer
+
+Write one row per request using an alphanumeric or underscore account ID, provider, model, uncached input count and output count. The table is a snapshot. Unknown models fail the job. A 10% discount is 1000 basis points.
+
+Copy [this runnable workflow](https://github.com/Mattbusel/llm-price-drift-action/blob/v1.1.0/examples/chargeback.yml) into `.github/workflows/chargeback.yml` on your default branch. Select **Run workflow** in Actions. This mode verifies the Linux x64 binary against a pinned SHA-256 and runs without an API key. Remove the upload step before using private data.
+
+```yaml
+name: LLM cost allocation by customer
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  chargeback:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          printf 'acme openai gpt-4o 1000 200\n' > usage.txt
+      - uses: Mattbusel/llm-price-drift-action@v1.1.0
+        id: check
+        with:
+          mode: chargeback
+          usage: 'usage.txt'
+          discount_bps: '1000'
+      - name: Save CSV
+        if: always() && steps.check.outputs.report != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: chargeback
+          path: ${{ steps.check.outputs.report }}
+          retention-days: 3
+```
+
+[Run locally on Windows or Linux](https://github.com/Mattbusel/llm-prices#prebuilt-cli) · [Source and fixtures](https://github.com/Mattbusel/llm-prices/tree/83ef71dce8c3019ea3b35f4e723ef95a79a928d2)
+
+## Default check
 
 ```yaml
 steps:
-  - uses: actions/checkout@v4
-  - uses: Mattbusel/llm-price-drift-action@v1
+  - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+  - uses: Mattbusel/llm-price-drift-action@v1.1.0
 ```
 
-## Inputs
+## Default inputs
 
 | Input | Description | Required |
 | --- | --- | --- |
@@ -29,8 +66,8 @@ steps:
 
 Full documentation: https://github.com/Mattbusel/llm-prices
 
-## Paid tier
+## Hosted service
 
-llm-prices Pro: live LLM API prices, price history, alerts and a cost optimizer: https://prices.tensorust.com/?src=gh-marketplace
+For hourly rates and alerts, [compare LLM Prices plans from $39/month](https://prices.tensorust.com/?utm_source=github_marketplace&utm_medium=action&utm_campaign=chargeback#pricing).
 
 License: MIT.
