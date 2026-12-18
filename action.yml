@@ -1,13 +1,21 @@
-# Marketplace listing for LLM price drift check. The action itself lives in https://github.com/Mattbusel/llm-prices (v1.9.0);
-# this file forwards every input and output to it unchanged.
 name: LLM price drift check
-description: Fails CI when LLM API prices hard-coded in your repo drift from the official Anthropic, OpenAI, Gemini and DeepSeek
-  pages.
+description: 'Find stale model prices in source code or turn usage rows into a per-customer cost report.'
 author: Matthew Busel
 branding:
   icon: dollar-sign
   color: orange
 inputs:
+  mode:
+    description: 'Choose default for the original check or chargeback for LLM cost allocation by customer'
+    required: false
+    default: 'default'
+  usage:
+    description: 'Space separated account provider model input output rows'
+    required: false
+  discount_bps:
+    description: 'Discount in basis points from 0 to 10000'
+    required: false
+    default: '0'
   paths:
     description: 'Globs to scan, comma or newline separated. Default: the whole repo.'
     required: false
@@ -63,11 +71,24 @@ outputs:
   prices-found:
     description: Number of hard-coded prices found for known models.
     value: ${{ steps.run.outputs.prices-found }}
+  report:
+    description: 'Local CSV path from chargeback mode'
+    value: ${{ steps.extra.outputs.report }}
 runs:
   using: composite
   steps:
+  - name: Validate mode
+    shell: bash
+    env:
+      MODE: ${{ inputs.mode }}
+    run: |
+      if [[ "$MODE" != default && "$MODE" != chargeback ]]; then
+        echo 'Choose default or chargeback'
+        exit 2
+      fi
   - id: run
-    uses: Mattbusel/llm-prices@v1.9.0
+    if: inputs.mode == 'default'
+    uses: Mattbusel/llm-prices@6a1ffe38568b1f56ee9e325cb4567c91ebbe8f35
     with:
       paths: ${{ inputs.paths }}
       exclude: ${{ inputs.exclude }}
@@ -79,3 +100,9 @@ runs:
       annotations: ${{ inputs.annotations }}
       working-directory: ${{ inputs.working-directory }}
       pro-key: ${{ inputs.pro-key }}
+  - id: extra
+    if: inputs.mode == 'chargeback'
+    uses: Mattbusel/llm-prices/actions/chargeback@83ef71dce8c3019ea3b35f4e723ef95a79a928d2
+    with:
+      usage: ${{ inputs.usage }}
+      discount_bps: ${{ inputs.discount_bps }}
